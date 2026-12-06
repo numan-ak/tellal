@@ -1,6 +1,6 @@
 # Tellal
 
-![CI](https://github.com/numanak-b221210105/tellal/actions/workflows/ci.yml/badge.svg)
+![CI](https://github.com/numan-ak/tellal/actions/workflows/ci.yml/badge.svg)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
@@ -10,7 +10,7 @@ Tellal takes the photos and short videos a shop owner already has, plus a few no
 
 > *Tellal* is the town crier of old Turkish bazaars: the person who walked the market announcing what each shop had.
 
-**▶ Live demo: https://numanak-b221210105.github.io/tellal/** (the whole app runs in your browser with a made-up leather workshop; installable on phone and desktop)
+**▶ Live demo: https://numan-ak.github.io/tellal/** (the whole app runs in your browser with a made-up leather workshop; installable on phone and desktop)
 
 ![Tellal on the phone](docs/mobile.jpg)
 
@@ -84,7 +84,7 @@ The editor scores each draft for readiness (hook in the first line, a send or sa
 
 ### In the browser (no install)
 
-Open the [live demo](https://numanak-b221210105.github.io/tellal/). The original Python app runs inside the page with Pyodide, data stays on the device, and it keeps working offline after the first load. Build it yourself with `python web/build.py`.
+Open the [live demo](https://numan-ak.github.io/tellal/). The original Python app runs inside the page with Pyodide, data stays on the device, and it keeps working offline after the first load. Build it yourself with `python web/build.py`.
 
 ### On your computer
 
