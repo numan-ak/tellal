@@ -22,6 +22,25 @@ SECTORS: dict[str, dict[str, list[str] | str]] = {
     "diger": {"label": "Diğer", "tags": ["yeni", "keşfet"], "noun": "ürün"},
 }
 
+SECTORS_EN: dict[str, dict[str, list[str] | str]] = {
+    "kafe": {"label": "Cafe / restaurant", "tags": ["coffee", "cafe", "dessert", "breakfast"]},
+    "giyim": {"label": "Clothing / fashion", "tags": ["fashion", "outfit", "style", "newseason"]},
+    "deri": {"label": "Leather / fur / bags", "tags": ["leather", "leatherbag", "handmade", "realleather"]},
+    "guzellik": {"label": "Beauty / hairdresser", "tags": ["beauty", "skincare", "hair", "makeup"]},
+    "elyapimi": {"label": "Handmade / workshop", "tags": ["handmade", "handcrafted", "design", "workshop"]},
+    "ev": {"label": "Home / decoration", "tags": ["decor", "homedecor", "myhome", "design"]},
+    "gida": {"label": "Food producer", "tags": ["natural", "local", "tasty", "homemade"]},
+    "spor": {"label": "Sports / healthy living", "tags": ["sport", "workout", "fitness", "movement"]},
+    "hizmet": {"label": "Services / consulting", "tags": ["service", "consulting", "solution", "support"]},
+    "diger": {"label": "Other", "tags": ["new", "discover"]},
+}
+
+
+def sector_info(key: str, lang: str = "tr") -> dict[str, list[str] | str]:
+    """Label and hashtags of a sector. Turkish and English are written out; other languages use the English tags."""
+    bank = SECTORS if lang == "tr" else SECTORS_EN
+    return bank.get(key, bank["diger"])
+
 
 class Product(BaseModel):
     name: str
@@ -77,32 +96,31 @@ def save_brand(store, brand: Brand) -> None:  # noqa: ANN001
 
 def bio_suggestions(b: Brand) -> list[str]:
     """Instagram bios are at most 150 characters. The API cannot change them, so these are for copying."""
-    sector = str(SECTORS.get(b.sector, SECTORS["diger"])["label"]).split(" / ")[0]
+    tr = b.primary_lang == "tr"
+    sector = str(sector_info(b.sector, b.primary_lang)["label"]).split(" / ")[0]
     usp = b.usps[0] if b.usps else (b.description.split(".")[0] if b.description else sector)
     where = f"📍 {b.city}" if b.city else ""
+    wa = f": {b.whatsapp}" if b.whatsapp else ""
+    phone = f": {b.phone}" if b.phone else ""
     cta = {
-        "dm": "💬 Sipariş için DM",
-        "whatsapp": "📲 WhatsApp ile sipariş" + (f": {b.whatsapp}" if b.whatsapp else ""),
-        "link": "🔗 Tüm ürünler aşağıda",
-        "visit": "🕘 Mağazamıza bekleriz",
-        "call": "📞 Bilgi için arayın" + (f": {b.phone}" if b.phone else ""),
+        "dm": "💬 Sipariş için DM" if tr else "💬 DM to order",
+        "whatsapp": ("📲 WhatsApp ile sipariş" if tr else "📲 Order on WhatsApp") + wa,
+        "link": "🔗 Tüm ürünler aşağıda" if tr else "🔗 All products below",
+        "visit": "🕘 Mağazamıza bekleriz" if tr else "🕘 Come and visit us",
+        "call": ("📞 Bilgi için arayın" if tr else "📞 Call us") + phone,
     }[b.cta]
     tag = f"#{b.brand_hashtag}" if b.brand_hashtag else ""
+    own = b.sector in {"elyapimi", "gida", "deri"}
+    if tr:
+        promise = "Kendi üretimimiz, özenle hazırlanır" if own else "Size özel çözümler"
+    else:
+        promise = "Made by us, with care" if own else "Made to fit you"
+    weekly = "Her hafta yeni ürünler" if tr else "New pieces every week"
     raw = [
         "\n".join(x for x in [usp, where, cta] if x),
         "\n".join(x for x in [f"{sector} · {b.city}" if b.city else sector, f"✨ {usp}", cta, tag] if x),
-        "\n".join(x for x in [f"{b.name}: {usp}", "Her hafta yeni ürünler", cta] if x),
-        "\n".join(
-            x
-            for x in [
-                usp,
-                "Kendi üretimimiz, özenle hazırlanır"
-                if b.sector in {"elyapimi", "gida", "deri"}
-                else "Size özel çözümler",
-                where,
-            ]
-            if x
-        ),
+        "\n".join(x for x in [f"{b.name}: {usp}", weekly, cta] if x),
+        "\n".join(x for x in [usp, promise, where] if x),
     ]
     out: list[str] = []
     for r in raw:

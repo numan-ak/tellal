@@ -181,3 +181,24 @@ def test_analytics_series_lines_up(client):
     s = a["series"]
     assert len(s["labels"]) == len(s["current"]) == len(s["previous"]) == 30
     assert sum(s["current"]) == a["totals"]["reach"]
+
+
+def test_demo_follows_the_panel_language(client):
+    c = client
+    assert c.get("/api/state?lang=en").json()["demo_lang"] == "tr"
+    assert c.post("/api/demo/reset?lang=en&only_untouched=true", json={}).json()["seeded"] is True
+    st = c.get("/api/state?lang=en").json()
+    assert st["demo_lang"] == "en" and st["brand"]["name"] == "Lale Leather Workshop"
+    turkish = set("ığşİĞŞ")
+    for p in c.get("/api/posts?lang=en").json():
+        assert not turkish & set((p["caption"] or "") + (p["story_text"] or "") + " ".join(p["hashtags"])), p["caption"]
+    for m in c.get("/api/comments?lang=en").json():
+        assert not turkish & set(m["text"] + (m["reply_draft"] or "")), m
+    assert c.get("/api/posts/999999?lang=en").json()["detail"] == "Post not found."
+
+
+def test_demo_language_switch_keeps_the_visitors_work(client):
+    c = client
+    c.put("/api/brand?lang=tr", json={**c.get("/api/brand").json()["brand"], "name": "Benim markam"})
+    assert c.post("/api/demo/reset?lang=en&only_untouched=true", json={}).json()["seeded"] is False
+    assert c.get("/api/state").json()["brand"]["name"] == "Benim markam"

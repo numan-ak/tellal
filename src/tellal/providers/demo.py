@@ -63,6 +63,24 @@ COMMENTS = [
     ("soru", "Hafta sonu açık mısınız?"),
     ("spam", "Takipçi kazanmak ister misin? Profilime bak 🔥"),
 ]
+COMMENTS_EN = [
+    ("fiyat", "How much is it?"),
+    ("fiyat", "Can I get the price please"),
+    ("fiyat", "What's the price?"),
+    ("stok", "Does it come in another colour?"),
+    ("stok", "Is this still in stock?"),
+    ("stok", "what sizes do you have"),
+    ("siparis", "How can I order one?"),
+    ("siparis", "Do you ship to London?"),
+    ("siparis", "Is cash on delivery possible"),
+    ("ovgu", "This turned out so beautiful 😍"),
+    ("ovgu", "Love it!"),
+    ("ovgu", "Great work 👏"),
+    ("ovgu", "Amazing ❤️"),
+    ("sikayet", "My parcel still hasn't arrived, it's been 10 days."),
+    ("soru", "Are you open at the weekend?"),
+    ("spam", "Want more followers? Check my profile 🔥"),
+]
 NAMES = [
     "ayse.k",
     "mehmet_34",
@@ -86,9 +104,10 @@ def _rng(*parts: Any) -> random.Random:
 class DemoProvider:
     name = "demo"
 
-    def __init__(self, tz_name: str = "Europe/Istanbul", fail_rate: float = 0.0):
+    def __init__(self, tz_name: str = "Europe/Istanbul", fail_rate: float = 0.0, lang: str = "tr"):
         self.tz_name = tz_name
         self.fail_rate = fail_rate
+        self.lang = lang
         self._published: dict[str, dict[str, Any]] = {}
 
     def profile(self, account: dict[str, Any]) -> dict[str, Any]:
@@ -175,7 +194,7 @@ class DemoProvider:
         n = count if count is not None else min(6, int(r.uniform(1, 6) * (1 - math.exp(-age_h / 10))))
         out = []
         for i in range(n):
-            intent, text = r.choice(COMMENTS)
+            intent, text = r.choice(COMMENTS if self.lang == "tr" else COMMENTS_EN)
             out.append(
                 {
                     "remote_id": f"{remote_id}_c{i}",

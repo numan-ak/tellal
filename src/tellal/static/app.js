@@ -55,6 +55,18 @@ const store = {
 let LANG = store.get("lang", (navigator.language || "tr").toLowerCase().startsWith("tr") ? "tr" : "en");
 const t = (k) => DICT[LANG][k] ?? DICT.tr[k] ?? k;
 const L = (tr, en) => (LANG === "tr" ? tr : en);
+function setLanguage(l) {
+  LANG = l; store.set("lang", l); document.documentElement.lang = l;
+  syncDemo().then(render);
+}
+// The made-up demo business speaks the panel's language, unless the visitor already changed something in it.
+async function syncDemo() {
+  if (S.state?.mode !== "demo" || S.state.demo_lang === LANG) return;
+  try {
+    const r = await api("api/demo/reset?only_untouched=true", { body: {} });
+    if (r.seeded) { blobCache.clear(); MEDIA.clear(); await refreshState(); }
+  } catch { /* the panel works in either language */ }
+}
 // The activity log is written in Turkish on the server; these are its fixed sentences in English.
 const EV_EN = [
   [/^Demo hesap hazırlandı: (.+) \(uydurma bir işletme\)\.$/, "Demo account ready: $1 (a made-up business)."],
@@ -272,6 +284,7 @@ function route() { const h = location.hash.replace(/^#\/?/, ""); const [id, q] =
 function go(id) { location.hash = "#/" + id; }
 
 function paintNav() {
+  $("#topnav").setAttribute("aria-label", L("Bölümler", "Sections"));
   const cur = route().id;
   const badge = (r) => { const n = r.badge && r.badge(); return n ? `<span class="badge">${n > 99 ? "99+" : n}</span>` : ""; };
   const moreActive = !ROUTES.find((r) => r.id === cur)?.tab;
@@ -412,7 +425,7 @@ async function palette() {
     { icon: "copy", label: L("Biyografi önerilerini aç", "Open bio ideas"), run: () => go("marka") },
     { icon: "sound", label: kit && kit.enabled ? L("Sesleri kapat", "Turn sounds off") : L("Sesleri aç", "Turn sounds on"), run: () => { kit && kit.setEnabled(!kit.enabled); paintNav(); } },
     { icon: "circle", label: L("Temayı değiştir (açık / koyu)", "Toggle light / dark"), run: () => toggleTheme() },
-    { icon: "link", label: LANG === "tr" ? "Switch to English" : "Türkçe'ye geç", run: () => { LANG = LANG === "tr" ? "en" : "tr"; store.set("lang", LANG); document.documentElement.lang = LANG; render(); } },
+    { icon: "link", label: LANG === "tr" ? "Switch to English" : "Türkçe'ye geç", run: () => setLanguage(LANG === "tr" ? "en" : "tr") },
   ].map((a) => ({ ...a, g: L("İşlemler", "Actions") }));
   let posts = [];
   api("api/posts").then((ps) => { posts = ps; if (input.value) draw(); }).catch(() => {});
@@ -1545,7 +1558,7 @@ async function viewSettings(q) {
   </div></div>`;
 }
 ROUTES[8].after = () => {
-  $("#langSet").onclick = (e) => { const b = e.target.closest("[data-v]"); if (!b) return; LANG = b.dataset.v; store.set("lang", LANG); document.documentElement.lang = LANG; snd("tap"); render(); };
+  $("#langSet").onclick = (e) => { const b = e.target.closest("[data-v]"); if (!b) return; snd("tap"); setLanguage(b.dataset.v); };
   $("#themeSet").onclick = (e) => { const b = e.target.closest("[data-v]"); if (!b) return; store.set("theme", b.dataset.v); applyTheme(); snd("tap"); render(); };
   $("#sndSet").onchange = (e) => { kit && kit.setEnabled(e.target.checked); snd("tap"); paintNav(); };
   $("#exportBtn").onclick = async () => {
@@ -1614,6 +1627,7 @@ async function heartbeat() {
 
 (async () => {
   try { await refreshState(); } catch (e) { if (e.message === "login") return; }
+  await syncDemo();
   render();
   setInterval(heartbeat, 30000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) heartbeat(); });

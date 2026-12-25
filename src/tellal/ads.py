@@ -13,7 +13,7 @@ import time
 from typing import Any
 
 from .analytics import rates
-from .brand import SECTORS, Brand
+from .brand import Brand, sector_info
 
 CPM_TRY = {"reel": (18.0, 50.0), "story": (20.0, 45.0), "post": (30.0, 70.0), "carousel": (30.0, 70.0)}
 PEAK_MONTHS = {11, 12}
@@ -134,7 +134,7 @@ def candidates(
 
 def targeting(b: Brand, lang: str = "tr") -> list[str]:
     tr = lang == "tr"
-    tags = [str(t) for t in SECTORS.get(b.sector, SECTORS["diger"])["tags"]][:3]
+    tags = [str(t) for t in sector_info(b.sector, lang)["tags"]][:3]
     out = []
     if b.cta == "visit" and b.city:
         out.append(

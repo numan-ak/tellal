@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import re
 import secrets
 import sys
 import time
@@ -16,7 +17,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from pydantic import BaseModel, Field
 
 from . import __version__, ads, analytics, auth_ig, compliance, content, inbox, planner, scheduler
-from .brand import SECTORS, Brand, bio_suggestions, load_brand, save_brand
+from .brand import SECTORS, SECTORS_EN, Brand, bio_suggestions, load_brand, save_brand, sector_info
 from .clock import hour as local_hour
 from .config import Settings
 from .db import Store
@@ -112,6 +113,34 @@ class Login(BaseModel):
     password: str
 
 
+ERRORS_EN = {
+    "Şifre yanlış.": "Wrong password.",
+    "Gönderi bulunamadı.": "Post not found.",
+    "Yalnızca JPEG, PNG, WebP fotoğraf ve MP4/MOV video yüklenebilir.": "Only JPEG, PNG and WebP photos and MP4/MOV videos can be uploaded.",
+    "Görsel okunamadı.": "The image could not be read.",
+    "Medya bulunamadı.": "Media not found.",
+    "Paylaşılmış gönderi düzenlenemez.": "A published post cannot be edited.",
+    "Bu gönderi paylaşılamaz.": "This post cannot be published.",
+    "Paylaşılmış gönderi geri alınamaz.": "A published post cannot be withdrawn.",
+    "Geri alınacak bir onay yok.": "There is no approval to undo.",
+    "Bu gönderi yeniden yazılamaz.": "This post cannot be rewritten.",
+    "Şu an paylaşılıyor.": "It is being published right now.",
+    "Önce kütüphaneye fotoğraf veya video ekleyin.": "Add photos or videos to the library first.",
+    "Yanıt boş.": "The reply is empty.",
+    "Bağlı hesap yok.": "No connected account.",
+    "TELLAL_IG_APP_ID ve TELLAL_IG_APP_SECRET ayarlanmamış (README: Instagram bağlantısı).": "TELLAL_IG_APP_ID and TELLAL_IG_APP_SECRET are not set (README: Instagram connection).",
+    "Geçersiz ya da süresi dolmuş istek, yeniden deneyin.": "Invalid or expired request, please try again.",
+    "Yalnızca demo modunda.": "Only in demo mode.",
+}
+BUSY_MEDIA = re.compile(r"Bu medya (\d+) planlı gönderide kullanılıyor; önce onları değiştirin\.")
+
+
+def english(message: str) -> str:
+    if m := BUSY_MEDIA.fullmatch(message):
+        return f"This item is used in {m[1]} planned posts; change those first."
+    return ERRORS_EN.get(message, message)
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
     settings.data_dir.mkdir(parents=True, exist_ok=True)
@@ -144,7 +173,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings.mode == "demo":
         from .demo_seed import seed
 
-        seed(store, settings.media_dir, settings.timezone)
+        seed(store, settings.media_dir, settings.timezone, lang=settings.demo_lang)
+        provider.lang = store.get("demo_lang") or "tr"
 
     runner = scheduler.Runner(run_tick, interval=30)
 
@@ -193,6 +223,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         return r
 
+    @app.exception_handler(HTTPException)
+    async def http_error(request: Request, exc: HTTPException) -> JSONResponse:
+        """Messages are written in Turkish; an English panel gets them in English."""
+        detail = exc.detail
+        if isinstance(detail, str) and lang_of(request) == "en":
+            detail = english(detail)
+        return JSONResponse({"detail": detail}, status_code=exc.status_code, headers=exc.headers)
+
     @app.get("/api/health")
     def health() -> dict[str, Any]:
         return {"ok": True, "version": __version__}
@@ -236,8 +274,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 first.get("title") or "",
                 p.get("pillar") or "urun",
                 extra=[content.hashtag_slug(t) for t in (first.get("tags") or [])],
+                lang=p.get("lang") or "tr",
             )
-            ideas += [content.hashtag_slug(str(t)) for t in SECTORS.get(brand.sector, SECTORS["diger"])["tags"]]
+            ideas += [content.hashtag_slug(str(t)) for t in sector_info(brand.sector, p.get("lang") or "tr")["tags"]]
             p["tag_ideas"] = [t for t in dict.fromkeys(ideas) if t and t not in (p.get("hashtags") or [])][:6]
         return p
 
@@ -285,19 +324,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 ),
             },
             "next": [post_out(p, lang) for p in upcoming[:5]],
-            "occasions": content.upcoming_occasions(today, 30),
+            "occasions": content.upcoming_occasions(today, 30, lang),
             "best_slots": analytics.best_slots(
                 posts, settings.timezone, (brand.rhythm.quiet_start, brand.rhythm.quiet_end)
             ),
             "events": store.events(15),
+            "demo_lang": (store.get("demo_lang") or "tr") if settings.mode == "demo" else None,
         }
 
     # ------------------------------------------------------------------ brand
     @app.get("/api/brand")
-    def get_brand() -> dict[str, Any]:
+    def get_brand(request: Request) -> dict[str, Any]:
+        sectors = SECTORS if lang_of(request) == "tr" else SECTORS_EN
         return {
             "brand": load_brand(store).model_dump(),
-            "sectors": {k: v["label"] for k, v in SECTORS.items()},
+            "sectors": {k: v["label"] for k, v in sectors.items()},
             "bios": bio_suggestions(load_brand(store)),
         }
 
@@ -683,7 +724,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # ------------------------------------------------------------------ comments
     @app.get("/api/comments")
-    def list_comments(status: str | None = None) -> list[dict[str, Any]]:
+    def list_comments(request: Request, status: str | None = None) -> list[dict[str, Any]]:
+        labels = inbox.LABELS if lang_of(request) == "tr" else inbox.LABELS_EN
         out = []
         cache: dict[int, dict[str, Any] | None] = {}
         for c in store.comments(status):
@@ -694,7 +736,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             out.append(
                 {
                     **c,
-                    "label": inbox.LABELS.get(c.get("intent") or "diger", ""),
+                    "label": labels.get(c.get("intent") or "diger", ""),
                     "post": {
                         "id": p["id"],
                         "caption": (p.get("caption") or "")[:80],
@@ -802,10 +844,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"ok": True}
 
     @app.post("/api/demo/reset")
-    def demo_reset() -> dict[str, Any]:
+    def demo_reset(request: Request, only_untouched: bool = False) -> dict[str, Any]:
+        """Rebuilds the demo in the panel's language. With only_untouched, keeps it if the visitor changed anything."""
         if settings.mode != "demo":
             raise HTTPException(403, "Yalnızca demo modunda.")
-        from .demo_seed import seed
+        from .demo_seed import seed, untouched
+
+        if only_untouched and not untouched(store):
+            return {"seeded": False}
+        lang = lang_of(request)
 
         for f in settings.media_dir.glob("*"):
             f.unlink()
@@ -814,7 +861,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 c.execute(f"DELETE FROM {t}")
             c.execute("DELETE FROM kv WHERE key IN ('seeded','brand','last_refresh')")
             c.execute("DELETE FROM sqlite_sequence")
-        return seed(store, settings.media_dir, settings.timezone)
+        provider.lang = lang
+        return seed(store, settings.media_dir, settings.timezone, lang=lang)
 
     # ------------------------------------------------------------------ web panel
     def static_file(name: str, mime: str, cache: str = "no-cache") -> Response:

@@ -20,7 +20,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import date, timedelta
 from typing import Any
 
-from .brand import SECTORS, Brand
+from .brand import SECTORS, Brand, sector_info
 
 FORMATS = ("post", "carousel", "reel", "story")
 PILLARS = ("urun", "surec", "ipucu", "topluluk", "kampanya", "kanit")
@@ -294,13 +294,33 @@ def special_days(year: int) -> list[tuple[str, date]]:
     return sorted(days + LUNAR.get(year, []), key=lambda x: x[1])
 
 
-def upcoming_occasions(today: date, horizon_days: int = 21) -> list[dict[str, Any]]:
+OCCASIONS_EN = {
+    "Yılbaşı": "New Year",
+    "Sevgililer Günü": "Valentine's Day",
+    "Dünya Kadınlar Günü": "International Women's Day",
+    "Anneler Günü": "Mother's Day",
+    "Babalar Günü": "Father's Day",
+    "Okula dönüş": "Back to school",
+    "Cumhuriyet Bayramı": "Republic Day (Turkey)",
+    "Öğretmenler Günü": "Teachers' Day",
+    "Efsane Cuma / Black Friday": "Black Friday",
+    "Yılbaşı alışverişi": "New Year shopping",
+    "Ramazan Bayramı": "Eid al-Fitr",
+    "Kurban Bayramı": "Eid al-Adha",
+}
+
+
+def occasion_name(name: str, lang: str = "tr") -> str:
+    return name if lang == "tr" else OCCASIONS_EN.get(name, name)
+
+
+def upcoming_occasions(today: date, horizon_days: int = 21, lang: str = "tr") -> list[dict[str, Any]]:
     out = []
     for y in (today.year, today.year + 1):
         for name, d in special_days(y):
             delta = (d - today).days
             if 0 <= delta <= horizon_days:
-                out.append({"name": name, "date": d.isoformat(), "in_days": delta})
+                out.append({"name": occasion_name(name, lang), "date": d.isoformat(), "in_days": delta})
     return out
 
 
@@ -315,8 +335,10 @@ def hashtag_slug(text: str) -> str:
     return s[:30]
 
 
-def build_hashtags(brand: Brand, title: str, pillar: str, extra: list[str] | None = None) -> list[str]:
-    sector = SECTORS.get(brand.sector, SECTORS["diger"])
+def build_hashtags(
+    brand: Brand, title: str, pillar: str, extra: list[str] | None = None, lang: str = "tr"
+) -> list[str]:
+    sector = sector_info(brand.sector, lang)
     st = [str(x) for x in sector["tags"]] + ["", "", ""]
     tags: list[str] = []
     for t in [
@@ -326,7 +348,7 @@ def build_hashtags(brand: Brand, title: str, pillar: str, extra: list[str] | Non
         st[0],
         (hashtag_slug(brand.city) + st[0]) if brand.city else st[1],
         st[2],
-        "kamerarkası" if pillar == "surec" else "",
+        ("kamerarkası" if lang == "tr" else "behindthescenes") if pillar == "surec" else "",
     ]:
         t = hashtag_slug(t) if t else ""
         if t and t not in tags:
@@ -412,7 +434,7 @@ def generate(
         "usp": usp.rstrip("."),
         "city": brand.city,
         "noun": noun,
-        "occ": occasion or ("bu hafta" if lang == "tr" else "this week"),
+        "occ": occasion_name(occasion, lang) if occasion else "bu hafta" if lang == "tr" else "this week",
         "whatsapp": brand.whatsapp or "[WhatsApp numarası]",
         "phone": brand.phone or "[telefon]",
         "address": f" ({brand.address})" if brand.address else "",
@@ -449,7 +471,7 @@ def generate(
     lines += [cta]
     if ai_label:
         lines += ["", bank["label_ai"]]
-    tags = build_hashtags(brand, title, pillar)
+    tags = build_hashtags(brand, title, pillar, lang=lang)
     if sponsored:
         # The #reklam tag counts toward Instagram's 5-hashtag limit.
         tags = tags[: MAX_HASHTAGS - 1]

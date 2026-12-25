@@ -9,7 +9,7 @@ const post = (m) => self.postMessage(m);
 async function boot() {
   const cfg = await (await fetch("./pybridge.json")).json();
   post({ type: "progress", step: "runtime", pct: 0.05 });
-  const py = await loadPyodide({ indexURL: new URL("./pyodide/", self.location.href).href, env: { HOME: "/home/pyodide", ...cfg.env } });
+  const py = await loadPyodide({ indexURL: new URL("./pyodide/", self.location.href).href, env: { HOME: "/home/pyodide", ...cfg.env, TELLAL_DEMO_LANG: new URLSearchParams(self.location.search).get("lang") || "tr" } });
   const files = [...cfg.wheels, cfg.app];
   let done = 0;
   // Download in parallel, unpack in order.

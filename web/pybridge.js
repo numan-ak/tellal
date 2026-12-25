@@ -5,9 +5,12 @@
   const ROUTES = (S.dataset.routes || "").split(",").map((s) => s.trim()).filter(Boolean);
   const BASE = new URL(".", location.href).pathname; // e.g. /mizan/
   const AUTO_SOUNDS = S.dataset.sounds !== "app";
-  const tr = (navigator.language || "tr").toLowerCase().startsWith("tr");
+  // The language picked in the panel wins over the browser's.
+  let picked = null;
+  try { picked = JSON.parse(localStorage.getItem("tellal.lang")); } catch { /* private mode */ }
+  const tr = (picked || navigator.language || "tr").toLowerCase().startsWith("tr");
   const L = (a, b) => (tr ? a : b);
-  const worker = new Worker(new URL("py-worker.mjs", location.href), { type: "module" });
+  const worker = new Worker(new URL("py-worker.mjs?lang=" + (tr ? "tr" : "en"), location.href), { type: "module" });
   const pending = new Map();
   let nextId = 1, isReady = false;
 

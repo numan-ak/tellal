@@ -44,6 +44,8 @@ class Settings:
     llm_enabled: bool = field(default_factory=lambda: _env("LLM", "auto") != "off")
     # Optional password for the web panel (recommended when the server is public).
     admin_password: str = field(default_factory=lambda: _env("ADMIN_PASSWORD"))
+    # Language of the made-up demo business ("tr" or "en").
+    demo_lang: str = field(default_factory=lambda: "en" if _env("DEMO_LANG", "tr") == "en" else "tr")
     timezone: str = field(default_factory=lambda: _env("TIMEZONE", "Europe/Istanbul"))
 
     @property
