@@ -55,6 +55,34 @@ const store = {
 let LANG = store.get("lang", (navigator.language || "tr").toLowerCase().startsWith("tr") ? "tr" : "en");
 const t = (k) => DICT[LANG][k] ?? DICT.tr[k] ?? k;
 const L = (tr, en) => (LANG === "tr" ? tr : en);
+// The activity log is written in Turkish on the server; these are its fixed sentences in English.
+const EV_EN = [
+  [/^Demo hesap hazırlandı: (.+) \(uydurma bir işletme\)\.$/, "Demo account ready: $1 (a made-up business)."],
+  [/^(\d+) içerik planlandı, onayınızı bekliyor\.$/, "Planned $1 items, waiting for approval."],
+  [/^Marka profili güncellendi\.$/, "Brand profile updated."],
+  [/^Yeni taslak hazırlandı\.$/, "New draft ready."],
+  [/^Onaylandı, zamanı gelince paylaşılacak\.$/, "Approved, it will be published on time."],
+  [/^Reddedildi\.$/, "Rejected."],
+  [/^(\d+) içerik toplu onaylandı\.$/, "$1 items approved together."],
+  [/^(\d+) içerik: approve\.$/, "$1 items approved."],
+  [/^(\d+) içerik: reject\.$/, "$1 items rejected."],
+  [/^(\d+) içerik: (.+)\.$/, "$1 items: $2."],
+  [/^@(\S+) yorumuna yanıt gönderildi\.$/, "Replied to @$1's comment."],
+  [/^@(\S+) bağlandı\.$/, "@$1 connected."],
+  [/^@(\S+) erişim anahtarı yenilendi\.$/, "Access token of @$1 renewed."],
+  [/^@(\S+) anahtarı yenilenemedi: /, "Could not renew the token of @$1: "],
+  [/^Paylaşım ertelendi \((.+?)\): /, "Publishing postponed ($1): "],
+  [/^Paylaşılamadı: /, "Could not publish: "],
+  [/^Gönderi paylaşıldı\.$/, "Post published."],
+  [/^Kaydırmalı gönderi paylaşıldı\.$/, "Carousel published."],
+  [/^Reels paylaşıldı\.$/, "Reel published."],
+  [/^Hikâye paylaşıldı\.$/, "Story published."],
+];
+const evText = (m) => {
+  if (LANG === "tr") return m;
+  const r = EV_EN.find(([re]) => re.test(m));
+  return r ? m.replace(r[0], r[1]) : m;
+};
 
 // ------------------------------------------------------------------ sounds
 const AK = window.AppKit;
@@ -349,7 +377,7 @@ function notifications() {
   const wrap = document.createElement("div");
   wrap.className = "drawer-wrap";
   wrap.innerHTML = `<div class="drawer-bg"></div><aside class="drawer" role="dialog" aria-label="${L("Bildirimler", "Notifications")}"><header><h2>${L("Bildirimler", "Notifications")}</h2><button class="icon-btn" data-x aria-label="${t("close")}">${ic("x")}</button></header>
-    <div class="body">${evs.length ? evs.map((e) => `<div class="nt ${e.post_id ? "link" : ""} ${e.ts > seen ? "new" : ""}" ${e.post_id ? `data-p="${e.post_id}"` : ""}><span class="ic">${ic(icon(e.kind))}</span><div class="grow"><p>${esc(e.message)}</p><small>${relDay(e.ts)} · ${hm(e.ts)}</small></div></div>`).join("") : `<div class="empty">${ic("bell")}<h3>${L("Sessiz", "All quiet")}</h3><p>${L("Paylaşımlar, onaylar ve hatalar burada görünür.", "Publishing, approvals and errors show up here.")}</p></div>`}</div></aside>`;
+    <div class="body">${evs.length ? evs.map((e) => `<div class="nt ${e.post_id ? "link" : ""} ${e.ts > seen ? "new" : ""}" ${e.post_id ? `data-p="${e.post_id}"` : ""}><span class="ic">${ic(icon(e.kind))}</span><div class="grow"><p>${esc(evText(e.message))}</p><small>${relDay(e.ts)} · ${hm(e.ts)}</small></div></div>`).join("") : `<div class="empty">${ic("bell")}<h3>${L("Sessiz", "All quiet")}</h3><p>${L("Paylaşımlar, onaylar ve hatalar burada görünür.", "Publishing, approvals and errors show up here.")}</p></div>`}</div></aside>`;
   document.body.append(wrap);
   const close = () => { wrap.remove(); paintNav(); };
   wrap.querySelector(".drawer-bg").onclick = close;
@@ -619,7 +647,7 @@ async function viewToday() {
   const next = st.next.length ? st.next.map((p) => `<button class="item" data-open="${p.id}">${thumb(p.media_ids[0], p.format)}<span class="grow"><b>${relDay(p.scheduled_at)} ${hm(p.scheduled_at)}</b> · ${t(p.format)}<br><small class="clamp2">${esc((p.caption || p.story_text || "").split("\n")[0])}</small></span>${statusPill(p.status)}</button>`).join("")
     : `<div class="empty" style="padding:16px">${L("Sırada içerik yok.", "Nothing queued.")}</div>`;
   const occ = st.occasions.length ? `<div class="section"><h2>${L("Yaklaşan özel günler", "Upcoming occasions")}</h2></div><div class="card"><div class="list">${st.occasions.slice(0, 4).map((o) => `<div class="item"><span class="pill ${o.in_days <= 7 ? "pending" : ""}">${o.in_days === 0 ? L("bugün", "today") : L(`${o.in_days} gün`, `${o.in_days} days`)}</span><span class="grow"><b>${esc(o.name)}</b><br><small>${esc(new Date(o.date + "T12:00:00").toLocaleDateString(LANG === "tr" ? "tr-TR" : "en-GB", { day: "numeric", month: "long", weekday: "long" }))}</small></span></div>`).join("")}</div><p class="hint">${L("Planlayıcı, özel güne 3 gün kala hazırlanan içeriği o güne göre yazar. Kampanya detaylarını siz eklersiniz; Tellal indirim uydurmaz.", "The planner writes posts for occasions within 3 days. You add offer details; Tellal never invents discounts.")}</p></div>` : "";
-  const ev = st.events.length ? `<div class="section"><h2>${L("Son hareketler", "Activity")}</h2></div><div class="card"><div class="list">${st.events.slice(0, 8).map((e) => `<div class="item" ${e.post_id ? `data-open="${e.post_id}"` : ""}><small class="time">${relDay(e.ts) === L("Bugün", "Today") ? hm(e.ts) : dayShort(e.ts)}</small><span class="grow">${esc(e.message)}</span></div>`).join("")}</div></div>` : "";
+  const ev = st.events.length ? `<div class="section"><h2>${L("Son hareketler", "Activity")}</h2></div><div class="card"><div class="list">${st.events.slice(0, 8).map((e) => `<div class="item" ${e.post_id ? `data-open="${e.post_id}"` : ""}><small class="time">${relDay(e.ts) === L("Bugün", "Today") ? hm(e.ts) : dayShort(e.ts)}</small><span class="grow">${esc(evText(e.message))}</span></div>`).join("")}</div></div>` : "";
   const days = [...Array(7)].map((_, i) => startOfDay(wk + i * 86400 + 7200));
   const strip = `<div class="strip">${days.map((d) => {
     const ps = weekPosts.filter((p) => { const ts = p.scheduled_at || p.published_at; return ts >= d && ts < d + 86400 && p.status !== "rejected"; });
@@ -631,7 +659,7 @@ async function viewToday() {
   // Bento: one grid of tiles in different sizes instead of stacked sections.
   const tile = (cls, inner, href) => href ? `<a class="tile-b ${cls}" href="${href}">${inner}</a>` : `<section class="tile-b ${cls}">${inner}</section>`;
   const occList = st.occasions.slice(0, 3).map((o) => `<div class="occ"><span class="when"><b>${o.in_days}</b><small>${L("gün", "days")}</small></span><span class="grow"><b class="ellipsis">${esc(o.name)}</b><small>${esc(new Date(o.date + "T12:00:00").toLocaleDateString(LANG === "tr" ? "tr-TR" : "en-GB", { day: "numeric", month: "long" }))}</small></span></div>`).join("") || `<small>${L("Yakında özel gün yok.", "No occasions soon.")}</small>`;
-  const evList = st.events.slice(0, 5).map((e) => `<div class="ev" ${e.post_id ? `data-open="${e.post_id}"` : ""}><i></i><span class="grow">${esc(e.message)}</span><small>${relDay(e.ts) === L("Bugün", "Today") ? hm(e.ts) : esc(dt(e.ts, { day: "numeric", month: "short" }))}</small></div>`).join("");
+  const evList = st.events.slice(0, 5).map((e) => `<div class="ev" ${e.post_id ? `data-open="${e.post_id}"` : ""}><i></i><span class="grow">${esc(evText(e.message))}</span><small>${relDay(e.ts) === L("Bugün", "Today") ? hm(e.ts) : esc(dt(e.ts, { day: "numeric", month: "short" }))}</small></div>`).join("");
   return `${setup}${failed}<div class="bento">
     ${tile("b-hero", `<div class="mesh" aria-hidden="true"></div>${hero}`)}
     ${tile("b-pending" + (c.pending ? " hot" : ""), `<span class="eyebrow">${t("pending")}</span><b data-count="${c.pending}">${c.pending}</b><span class="go">${L("Onaya git", "Review")} ${ic("right")}</span>`, "#/onay")}
